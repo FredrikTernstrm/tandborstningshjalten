@@ -1,3 +1,4 @@
+/* app-release: 1.3 */
 'use strict';
 (() => {
 const $=id=>document.getElementById(id), stage=document.querySelector('.stage'), art=$('privateArt'), setup=$('setup');
@@ -12,8 +13,46 @@ function showArt(blob){if(objectURL)URL.revokeObjectURL(objectURL);objectURL=URL
 function showSetup(){stage.hidden=true;setup.hidden=false;$('settings').hidden=true;$('cancelSetup').hidden=!current;$('deleteArt').hidden=!current;}
 $('settings').addEventListener('click',()=>{$('reset').click();showSetup();status('Bilden är sparad lokalt. Du kan välja en ny eller radera den.');});
 $('cancelSetup').addEventListener('click',()=>{if(current&&!busy)showArt(current);});
-$('choose').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||busy)return;busy=true;e.target.disabled=true;try{if(!db)throw new Error('Lokal lagring är inte tillgänglig.');const blob=await valid(f);await transaction('readwrite',s=>s.put(blob,'design'));showArt(blob);try{await navigator.storage?.persist?.();}catch{}status('Bilden är sparad lokalt.');}catch(err){status(err.message||'Kunde inte spara bilden. Försök igen.');}finally{e.target.value='';e.target.disabled=false;busy=false;}});
-$('deleteArt').addEventListener('click',async()=>{if(busy||!db||!confirm('Vill du ta bort den privata bilden från denna enhet?'))return;busy=true;try{await transaction('readwrite',s=>s.delete('design'));current=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;art.removeAttribute('src');art.hidden=true;showSetup();status('Bilden har raderats från appens lokala lagring.');}catch{status('Bilden kunde inte raderas. Försök igen.');}finally{busy=false;}});
+$('choose').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||busy)return;busy=true;e.target.disabled=true;try{if(!db)throw new Error('Lokal lagring är inte tillgänglig.');const blob=await valid(f);await transaction('readwrite',s=>s.put(blob,'design'));showArt(blob);try{await navigator.storage?.persist?.();}catch{}status('Bilden är sparad lokalt.');}catch(err){status(err.message||'Kunde inte spara bilden. Försök igen.');}finally{e.target.value='';e.target.disabled=false;busy=false;maybeReload();}});
+$('deleteArt').addEventListener('click',async()=>{if(busy||!db||!confirm('Vill du ta bort den privata bilden från denna enhet?'))return;busy=true;try{await transaction('readwrite',s=>s.delete('design'));current=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;art.removeAttribute('src');art.hidden=true;showSetup();status('Bilden har raderats från appens lokala lagring.');}catch{status('Bilden kunde inte raderas. Försök igen.');}finally{busy=false;maybeReload();}});
 (async()=>{try{db=await openDB();const blob=await transaction('readonly',s=>s.get('design'));if(blob)showArt(await valid(blob));else status('Välj din privata designbild för att börja.');}catch{status('Lokal lagring kunde inte öppnas. Använd en vanlig webbläsarflik, inte privat läge.');}})();
-(async()=>{const el=$('offlineStatus');try{if(!('serviceWorker'in navigator))throw new Error();await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;el.textContent='Offlinepaketet är installerat. Testa gärna i flygplansläge.';}catch{el.textContent='Offlineinstallation kunde inte bekräftas. Öppna HTTPS-sidan och försök igen.';}})();
+const VERSION='1.3', swApi=navigator.serviceWorker, version=$('version');
+let pending=null, reloading=false, registration=null, checking=false, initializing=true;
+function maybeReload(){
+ if(!pending||reloading||busy||initializing||document.hidden||document.activeElement===$('choose')||document.documentElement.dataset.brushing!=='idle')return;
+ // Never clear IndexedDB or any website data. Guard against reload loops.
+ const key='tandborstningshjalten-reload:'+pending;
+ try{if(sessionStorage.getItem(key)){version.textContent='v'+VERSION+' · Öppna igen för uppdatering';return;}sessionStorage.setItem(key,'1');}catch{}
+ reloading=true;location.reload();
+}
+function askVersion(){try{swApi?.controller?.postMessage({type:'VERSION'});}catch{}}
+async function checkUpdate(){
+ if(!registration||checking||document.hidden)return;
+ checking=true;try{await registration.update();}catch{}finally{checking=false;askVersion();}
+}
+if(swApi){
+ swApi.addEventListener('message',e=>{
+  if(e.source!==swApi.controller||e.data?.type!=='VERSION'||typeof e.data.version!=='string')return;
+  if(e.data.version===VERSION){pending=null;version.textContent='v'+VERSION;return;}
+  pending=e.data.version;version.textContent='v'+VERSION+' · Uppdatering klar';maybeReload();
+ });
+ swApi.addEventListener('controllerchange',askVersion);
+ window.addEventListener('brush-idle',maybeReload);
+ window.addEventListener('focus',()=>{checkUpdate();maybeReload();});
+ window.addEventListener('online',checkUpdate);
+ window.addEventListener('pageshow',()=>{checkUpdate();maybeReload();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdate();maybeReload();}});
+ $('choose').addEventListener('blur',maybeReload);
+ $('choose').addEventListener('cancel',maybeReload);
+ setInterval(()=>{if(!document.hidden){checkUpdate();maybeReload();}},60000);
+}
+(async()=>{const el=$('offlineStatus');try{
+ if(!swApi)throw new Error();
+ registration=await swApi.register('./sw.js',{scope:'./',updateViaCache:'none'});
+ await swApi.ready;
+ el.textContent='Offlinepaketet är installerat. Testa gärna i flygplansläge.';
+ askVersion();checkUpdate();
+ }catch{el.textContent='Offlineinstallation kunde inte bekräftas. Öppna HTTPS-sidan och försök igen.';}
+ finally{initializing=false;maybeReload();}
+})();
 })();
