@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='1.5', scope=self.registration.scope, PREFIX='tandborstningshjalten-pages:'+scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.6', scope=self.registration.scope, PREFIX='tandborstningshjalten-pages:'+scope+':', CACHE=PREFIX+VERSION;
 const paths=['index.html','timer.js','private.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const urls=paths.map(x=>new URL(x,scope).href), home=urls[0];
 function keyFor(request){

@@ -1,4 +1,4 @@
-/* app-release: 1.5 */
+/* app-release: 1.6 */
 'use strict';
 (() => {
 const $=id=>document.getElementById(id), stage=document.querySelector('.stage'), art=$('privateArt'), setup=$('setup');
@@ -24,7 +24,7 @@ async function valid(blob){
 }
 function showArt(value){
  if(objectURL)URL.revokeObjectURL(objectURL);
- objectURL=URL.createObjectURL(value.blob);art.src=objectURL;art.hidden=false;current=value;
+ objectURL=URL.createObjectURL(value.blob);art.src=objectURL;art.hidden=false;current=value;const atmosphere=$('photoAtmosphere');if(value.legacy){atmosphere.removeAttribute('src');atmosphere.hidden=true;}else{atmosphere.src=objectURL;atmosphere.hidden=false;}
  stage.classList.toggle('photo-mode',!value.legacy);stage.hidden=false;setup.hidden=true;$('settings').hidden=false;
  window.dispatchEvent(new Event('brush-art'));
 }
@@ -32,9 +32,9 @@ function showSetup(){stage.hidden=true;setup.hidden=false;$('settings').hidden=t
 $('settings').addEventListener('click',()=>{$('reset').click();showSetup();status('Bilden är sparad lokalt. Du kan välja en ny eller radera den.');});
 $('cancelSetup').addEventListener('click',()=>{if(current&&!busy)showArt(current);});
 $('choose').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||busy)return;busy=true;e.target.disabled=true;try{if(!db)throw new Error('Lokal lagring är inte tillgänglig.');const value=await valid(f);await transaction('readwrite',s=>s.put(value.blob,'design'));showArt(value);try{await navigator.storage?.persist?.();}catch{}status('Bilden är sparad lokalt.');}catch(err){status(err.message||'Kunde inte spara bilden. Försök igen.');}finally{e.target.value='';e.target.disabled=false;busy=false;maybeReload();}});
-$('deleteArt').addEventListener('click',async()=>{if(busy||!db||!confirm('Vill du ta bort den privata bilden från denna enhet?'))return;busy=true;try{await transaction('readwrite',s=>s.delete('design'));current=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;art.removeAttribute('src');art.hidden=true;showSetup();status('Bilden har raderats från appens lokala lagring.');}catch{status('Bilden kunde inte raderas. Försök igen.');}finally{busy=false;maybeReload();}});
+$('deleteArt').addEventListener('click',async()=>{if(busy||!db||!confirm('Vill du ta bort den privata bilden från denna enhet?'))return;busy=true;try{await transaction('readwrite',s=>s.delete('design'));current=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;art.removeAttribute('src');art.hidden=true;$('photoAtmosphere').removeAttribute('src');$('photoAtmosphere').hidden=true;showSetup();status('Bilden har raderats från appens lokala lagring.');}catch{status('Bilden kunde inte raderas. Försök igen.');}finally{busy=false;maybeReload();}});
 (async()=>{try{db=await openDB();const blob=await transaction('readonly',s=>s.get('design'));if(blob)showArt(await valid(blob));else status('Välj ditt privata foto för att börja.');}catch{status('Lokal lagring kunde inte öppnas. Använd en vanlig webbläsarflik, inte privat läge.');}})();
-const VERSION='1.5', swApi=navigator.serviceWorker, version=$('version');
+const VERSION='1.6', swApi=navigator.serviceWorker, version=$('version');
 let pending=null, reloading=false, registration=null, checking=false, initializing=true;
 function maybeReload(){
  if(!pending||reloading||busy||initializing||document.hidden||document.activeElement===$('choose')||document.documentElement.dataset.brushing!=='idle')return;
